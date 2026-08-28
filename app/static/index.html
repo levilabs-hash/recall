@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Recall — Persistent-memory sales intelligence</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #0a0e13;
+        --surface: #111820;
+        --panel: #171f29;
+        --panel-2: #1c2633;
+        --border: #2a3545;
+        --border-soft: #233041;
+        --text: #eef3f8;
+        --muted: #8b98a8;
+        --accent: #3aa0e8;
+        --accent-ink: #041018;
+        --good: #3ecf8e;
+        --warn: #e8b84a;
+        --issue: #e06b6b;
+        --pref: #a78bfa;
+        --sales: #5ec8c0;
+        --radius: 14px;
+        --shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+        font-family: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background:
+          radial-gradient(1200px 500px at 10% -10%, rgba(58, 160, 232, 0.08), transparent 55%),
+          radial-gradient(900px 400px at 90% 0%, rgba(62, 207, 142, 0.05), transparent 50%),
+          var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      button, input, textarea { font: inherit; }
+      button { cursor: pointer; }
+
+      .shell {
+        max-width: 1440px;
+        margin: 0 auto;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      header.app-header {
+        padding: 1rem 1.5rem;
+        border-bottom: 1px solid var(--border);
+        background: rgba(17, 24, 32, 0.92);
+        backdrop-filter: blur(10px);
+        display: flex;
+        align-items: center;
+        gap: 1.25rem;
+        flex-wrap: wrap;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
+      .brand {
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+        min-width: 0;
+      }
+      .brand-mark {
+        display: flex;
+        align-items: baseline;
+        gap: 0.55rem;
+      }
+      .brand-mark h1 {
+        margin: 0;
+        font-size: 1.15rem;
+        font-weight: 700;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+      }
+      .brand-mark .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--good);
+        box-shadow: 0 0 0 4px rgba(62, 207, 142, 0.12);
+      }
+      .brand p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.84rem;
+      }
+      .brand .support {
+        color: #b7c4d4;
+        font-weight: 500;
+      }
+      .header-actions {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+      }
+      .field label {
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+      }
+      #customer {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        color: var(--text);
+        padding: 0.5rem 0.7rem;
+        border-radius: 10px;
+        width: 8rem;
+        text-transform: uppercase;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+      }
+      .badge {
+        font-size: 0.72rem;
+        font-weight: 600;
+        padding: 0.4rem 0.65rem;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        color: var(--muted);
+        background: var(--panel);
+      }
+      .badge.returning {
+        border-color: #2f6f55;
+        color: var(--good);
+        background: #123126;
+      }
+      .badge.fresh {
+        border-color: #3a5f88;
+        color: var(--accent);
+        background: #122333;
+      }
+      button.primary {
+        background: var(--accent);
+        color: var(--accent-ink);
+        border: 0;
+        padding: 0.55rem 0.95rem;
+        border-radius: 10px;
+        font-weight: 600;
+      }
+      button.primary:disabled { opacity: 0.55; cursor: not-allowed; }
+      button.secondary {
+        background: transparent;
+        color: var(--text);
+        border: 1px solid var(--border);
+        padding: 0.55rem 0.95rem;
+        border-radius: 10px;
+        font-weight: 600;
+      }
+      button.secondary:hover { border-color: #3d4d63; }
+
+      .layout {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 260px minmax(0, 1.25fr) minmax(300px, 0.95fr);
+        min-height: 0;
+      }
+      @media (max-width: 1100px) {
+        .layout { grid-template-columns: 220px minmax(0, 1fr) minmax(280px, 0.9fr); }
+      }
+      @media (max-width: 900px) {
+        .layout { grid-template-columns: 1fr; }
+        .account-col { border-right: 0; border-bottom: 1px solid var(--border); }
+        .chat-col { border-right: 0; border-bottom: 1px solid var(--border); }
+      }
+
+      .account-col,
+      .chat-col,
+      .memory-col {
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .account-col {
+        padding: 1.15rem 1rem;
+        border-right: 1px solid var(--border);
+        background: rgba(16, 22, 30, 0.85);
+        gap: 0.9rem;
+      }
+      .chat-col {
+        padding: 1.15rem 1.2rem 1rem;
+        border-right: 1px solid var(--border);
+        gap: 0.8rem;
+      }
+      .memory-col {
+        padding: 1.15rem 1.1rem;
+        background: #0e141c;
+        gap: 1rem;
+        overflow-y: auto;
+      }
+
+      .panel-title {
+        margin: 0;
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 0.95rem;
+        box-shadow: var(--shadow);
+      }
+      .card.quiet {
+        box-shadow: none;
+        background: var(--panel-2);
+      }
+
+      .account-id {
+        font-size: 1.35rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        margin: 0.15rem 0 0.35rem;
+      }
+      .meta-list {
+        display: grid;
+        gap: 0.7rem;
+        margin-top: 0.85rem;
+      }
+      .meta-row {
+        display: grid;
+        gap: 0.15rem;
+      }
+      .meta-label {
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+      }
+      .meta-value {
+        font-size: 0.9rem;
+        color: var(--text);
+        line-height: 1.35;
+        word-break: break-word;
+      }
+      .meta-value.muted { color: var(--muted); }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        padding: 0.28rem 0.55rem;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        color: var(--muted);
+      }
+      .pill.issue {
+        color: #f3c4c4;
+        border-color: #6a3a3a;
+        background: #2a1717;
+      }
+      .pill.pref {
+        color: #ddd0ff;
+        border-color: #4d3d78;
+        background: #1d1730;
+      }
+      .demo-note {
+        font-size: 0.78rem;
+        color: var(--muted);
+        line-height: 1.4;
+      }
+
+      .session-banner {
+        font-size: 0.82rem;
+        color: var(--muted);
+        background: var(--panel);
+        border: 1px solid var(--border-soft);
+        border-radius: var(--radius);
+        padding: 0.75rem 0.9rem;
+        line-height: 1.4;
+      }
+      .session-banner.fresh {
+        border-color: #355574;
+        background: #12202d;
+        color: #c7d7e8;
+      }
+      .session-banner strong { color: var(--text); }
+      .session-banner .sub {
+        display: block;
+        margin-top: 0.25rem;
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+      }
+      .chip {
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--border);
+        font-size: 0.74rem;
+        font-weight: 500;
+        padding: 0.38rem 0.65rem;
+        border-radius: 999px;
+      }
+      .chip:hover { border-color: #4a5d75; }
+      .chip:focus-visible { outline-offset: 1px; }
+
+      #messages {
+        flex: 1;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        min-height: 14rem;
+        padding-right: 0.15rem;
+      }
+      .empty-chat {
+        margin: auto;
+        text-align: center;
+        color: var(--muted);
+        max-width: 24rem;
+        font-size: 0.95rem;
+        line-height: 1.5;
+        padding: 1.5rem 1rem;
+      }
+      .empty-chat strong {
+        display: block;
+        color: var(--text);
+        margin-bottom: 0.35rem;
+        font-size: 1rem;
+      }
+      .msg {
+        max-width: 88%;
+        padding: 0.85rem 0.95rem;
+        border-radius: 14px;
+        line-height: 1.45;
+        font-size: 0.95rem;
+        white-space: pre-wrap;
+      }
+      .msg.user {
+        align-self: flex-end;
+        background: #243447;
+        border: 1px solid #314760;
+        border-bottom-right-radius: 4px;
+      }
+      .msg.agent {
+        align-self: flex-start;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-bottom-left-radius: 4px;
+      }
+      .msg.error {
+        border-color: var(--issue);
+        color: #f3c4c4;
+        background: #2a1717;
+      }
+      .msg-role {
+        display: block;
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        margin-bottom: 0.3rem;
+        font-weight: 600;
+      }
+
+      #status {
+        min-height: 1.25rem;
+        font-size: 0.82rem;
+        color: var(--accent);
+        font-weight: 500;
+      }
+      .composer {
+        display: flex;
+        gap: 0.55rem;
+        align-items: flex-end;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 0.55rem;
+      }
+      .composer textarea {
+        flex: 1;
+        background: transparent;
+        border: 0;
+        color: var(--text);
+        padding: 0.45rem 0.5rem;
+        min-height: 56px;
+        resize: vertical;
+      }
+      .composer textarea:focus { outline: none; }
+      .composer:focus-within {
+        border-color: #3d6f99;
+        box-shadow: 0 0 0 3px rgba(58, 160, 232, 0.12);
+      }
+
+      .aside-lead {
+        font-size: 0.78rem;
+        color: var(--muted);
+        margin: 0.2rem 0 0.55rem;
+        line-height: 1.4;
+      }
+      .mem-item {
+        border-left: 3px solid var(--border);
+        padding: 0.55rem 0 0.55rem 0.75rem;
+        margin-bottom: 0.65rem;
+      }
+      .mem-item:last-child { margin-bottom: 0; }
+      .mem-item.issue { border-left-color: var(--issue); }
+      .mem-item.pref { border-left-color: var(--pref); }
+      .mem-item.profile { border-left-color: var(--accent); }
+      .mem-item.history { border-left-color: var(--warn); }
+      .mem-item.sales { border-left-color: var(--sales); }
+      .mem-item.none { border-left-color: var(--muted); }
+      .mem-cat {
+        font-size: 0.66rem;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        color: var(--muted);
+        font-weight: 600;
+      }
+      .mem-title { font-weight: 600; font-size: 0.92rem; margin: 0.15rem 0; }
+      .mem-desc, .mem-impact, .mem-src {
+        font-size: 0.8rem;
+        color: var(--muted);
+        line-height: 1.35;
+      }
+      .mem-impact { color: var(--text); margin-top: 0.25rem; font-weight: 500; }
+      .mem-src { margin-top: 0.25rem; }
+
+      .reco-card {
+        background: linear-gradient(180deg, #1a2735 0%, #16202c 100%);
+        border: 1px solid #355574;
+        border-radius: var(--radius);
+        padding: 1rem;
+        box-shadow: var(--shadow);
+      }
+      .reco-kicker {
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--accent);
+        font-weight: 700;
+        margin-bottom: 0.35rem;
+      }
+      .reco-kicker.recovery { color: var(--good); }
+      .offer-name { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
+      .offer-price {
+        color: var(--good);
+        font-weight: 600;
+        margin: 0.25rem 0 0.2rem;
+        font-size: 1.05rem;
+      }
+      .offer-sku {
+        font-family: "IBM Plex Mono", ui-monospace, monospace;
+        font-size: 0.75rem;
+        color: var(--muted);
+        margin-bottom: 0.75rem;
+      }
+      .why {
+        font-size: 0.85rem;
+        color: var(--muted);
+        line-height: 1.4;
+        margin: 0.85rem 0 0;
+        padding-left: 1.1rem;
+      }
+      .why strong {
+        display: block;
+        color: var(--text);
+        margin: 0 0 0.35rem -1.1rem;
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      .why li { margin: 0.28rem 0; }
+      .trace {
+        margin-top: 0.85rem;
+        padding-top: 0.85rem;
+        border-top: 1px solid #355574;
+        display: grid;
+        gap: 0.55rem;
+      }
+      .trace-row {
+        display: grid;
+        gap: 0.12rem;
+      }
+      .trace-label {
+        font-size: 0.66rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--accent);
+        font-weight: 700;
+      }
+      .trace-value {
+        font-size: 0.88rem;
+        color: var(--text);
+        line-height: 1.35;
+      }
+      .trace-row.next .trace-label { color: var(--good); }
+      .trace-row.next .trace-value { font-weight: 600; }
+      details {
+        font-size: 0.72rem;
+        color: var(--muted);
+      }
+      details summary { cursor: pointer; }
+      details pre {
+        white-space: pre-wrap;
+        background: var(--bg);
+        padding: 0.55rem;
+        border-radius: 8px;
+        overflow: auto;
+        border: 1px solid var(--border);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="app-header">
+        <div class="brand">
+          <div class="brand-mark">
+            <h1>Recall</h1>
+            <span class="dot" aria-hidden="true"></span>
+          </div>
+          <p>Persistent-memory sales intelligence.</p>
+          <p class="support">Chat ends. The customer does not.</p>
+        </div>
+        <div class="header-actions">
+          <div class="field">
+            <label for="customer">Customer</label>
+            <input id="customer" value="acme" autocomplete="off" aria-label="Customer identifier" />
+          </div>
+          <span class="badge" id="status-badge">New conversation</span>
+          <button type="button" class="secondary" id="new-session" aria-label="Start a new session">
+            New session
+          </button>
+        </div>
+      </header>
+
+      <div class="layout">
+        <aside class="account-col" aria-label="Customer context">
+          <h2 class="panel-title">Account</h2>
+          <div class="card quiet" id="account-card">
+            <div class="account-id" id="account-company">ACME</div>
+            <div class="pill" id="account-relationship">New conversation</div>
+            <div class="meta-list">
+              <div class="meta-row">
+                <div class="meta-label">Customer ID</div>
+                <div class="meta-value" id="account-id">acme</div>
+              </div>
+              <div class="meta-row">
+                <div class="meta-label">Sales stage</div>
+                <div class="meta-value muted" id="account-stage">Not set</div>
+              </div>
+              <div class="meta-row">
+                <div class="meta-label">Channel</div>
+                <div class="meta-value muted" id="account-channel">Not on file</div>
+              </div>
+              <div class="meta-row">
+                <div class="meta-label">Open issue</div>
+                <div class="meta-value muted" id="account-issue">None</div>
+              </div>
+              <div class="meta-row">
+                <div class="meta-label">Last offer SKU</div>
+                <div class="meta-value muted" id="account-sku">—</div>
+              </div>
+              <div class="meta-row">
+                <div class="meta-label">Last interaction</div>
+                <div class="meta-value muted" id="account-last">—</div>
+              </div>
+              <div class="meta-row">
+                <div class="meta-label">Next action</div>
+                <div class="meta-value" id="account-next">Share a customer fact worth remembering.</div>
+              </div>
+            </div>
+          </div>
+          <p class="demo-note">
+            Demo tip: Session A stores facts in Sibyl. New session clears chat only.
+            Session B should change the offer.
+          </p>
+        </aside>
+
+        <section class="chat-col" aria-label="Sales conversation">
+          <div class="session-banner" id="banner" role="status">
+            <strong>This chat is session-only.</strong>
+            <span class="sub">Persistent customer memory lives in Sibyl and survives New session.</span>
+          </div>
+          <div class="chips" aria-label="Demo prompts">
+            <button type="button" class="chip" data-fill="We were billed twice last month and opened a dispute. We only use Slack, never email.">
+              Demo: Session A
+            </button>
+            <button type="button" class="chip" data-fill="We were billed twice last month and opened a dispute.">
+              Billing dispute
+            </button>
+            <button type="button" class="chip" data-fill="We only use Slack, never email.">
+              Slack preference
+            </button>
+            <button type="button" class="chip" data-fill="Actually we prefer email only now.">
+              Switch to email
+            </button>
+            <button type="button" class="chip" data-fill="The dispute is resolved.">
+              Dispute resolved
+            </button>
+            <button type="button" class="chip" data-fill="What plan should we buy?">
+              Ask for a plan
+            </button>
+          </div>
+          <div id="messages" aria-live="polite">
+            <div class="empty-chat" id="empty-chat">
+              <strong>Start the conversation</strong>
+              Tell Recall something worth remembering. After New session, this thread is gone —
+              Sibyl memory remains and can change the recommendation.
+            </div>
+          </div>
+          <div id="status" role="status" aria-live="polite"></div>
+          <form id="form" class="composer">
+            <textarea
+              id="message"
+              required
+              aria-label="Message to Recall"
+              placeholder="Tell Recall something worth remembering, or ask what plan to buy."
+            ></textarea>
+            <button type="submit" class="primary" id="send">Send</button>
+          </form>
+        </section>
+
+        <aside class="memory-col" aria-label="Persistent memory and recommendation">
+          <div>
+            <h2 class="panel-title">Memory used</h2>
+            <p class="aside-lead">What Sibyl remembered — and how it affects the decision. Not the chat transcript.</p>
+            <div class="card" id="memory" role="status" aria-live="polite">
+              <p class="mem-desc">None yet. After a reply, Sibyl facts appear here — and they stay after New session.</p>
+            </div>
+          </div>
+          <div>
+            <h2 class="panel-title">Recommendation</h2>
+            <p class="aside-lead">Decision trace: offer, memory that changed it, reason, next action.</p>
+            <div id="recommendation">
+              <div class="card quiet">
+                <p class="mem-desc">The offer and decision trace appear after Recall evaluates persistent memory.</p>
+              </div>
+            </div>
+          </div>
+          <details>
+            <summary>Developer: raw memory used</summary>
+            <pre id="memory-raw"></pre>
+          </details>
+        </aside>
+      </div>
+    </div>
+
+    <script>
+      const messagesEl = document.getElementById("messages");
+      const memoryEl = document.getElementById("memory");
+      const recoEl = document.getElementById("recommendation");
+      const rawEl = document.getElementById("memory-raw");
+      const form = document.getElementById("form");
+      const input = document.getElementById("message");
+      const sendBtn = document.getElementById("send");
+      const customerEl = document.getElementById("customer");
+      const statusEl = document.getElementById("status");
+      const badgeEl = document.getElementById("status-badge");
+      const bannerEl = document.getElementById("banner");
+
+      function customerId() {
+        return customerEl.value.trim() || "acme";
+      }
+
+      function clearChat() {
+        messagesEl.innerHTML = "";
+        const empty = document.createElement("div");
+        empty.className = "empty-chat";
+        empty.id = "empty-chat";
+        empty.innerHTML =
+          "<strong>NEW SESSION</strong>Chat history cleared. Persistent memory retained in Sibyl.";
+        messagesEl.appendChild(empty);
+      }
+
+      function addMsg(role, text, extraClass) {
+        const placeholder = document.getElementById("empty-chat");
+        if (placeholder) placeholder.remove();
+        const div = document.createElement("div");
+        div.className = "msg " + role + (extraClass ? " " + extraClass : "");
+        const roleEl = document.createElement("span");
+        roleEl.className = "msg-role";
+        roleEl.textContent = role === "user" ? "Customer" : "Recall";
+        const body = document.createElement("div");
+        body.textContent = text;
+        div.append(roleEl, body);
+        messagesEl.appendChild(div);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+
+      function toneClass(item) {
+        const t = ((item.title || "") + " " + (item.category || "")).toLowerCase();
+        if (/dispute|issue/.test(t)) return "issue";
+        if (/slack|email|preference/.test(t)) return "pref";
+        if (/profile|account/.test(t)) return "profile";
+        if (/history|journal/.test(t)) return "history";
+        if (/sales|deal/.test(t)) return "sales";
+        if (/no persistent/.test(item.title || "")) return "none";
+        return "";
+      }
+
+      function renderAccount(account) {
+        const a = account || {};
+        const company = a.company || customerId().toUpperCase();
+        document.getElementById("account-company").textContent = company;
+        document.getElementById("account-id").textContent = a.customer_id || customerId();
+        const rel = document.getElementById("account-relationship");
+        rel.textContent = a.relationship || "New conversation";
+        rel.className = "pill" + (a.relationship === "Returning customer" ? " pref" : "");
+        document.getElementById("account-stage").textContent = a.sales_stage || "Not set";
+        document.getElementById("account-stage").className =
+          "meta-value" + (a.sales_stage ? "" : " muted");
+        document.getElementById("account-channel").textContent = a.channel || "Not on file";
+        document.getElementById("account-channel").className =
+          "meta-value" + (a.channel ? "" : " muted");
+        const issueEl = document.getElementById("account-issue");
+        issueEl.textContent = a.open_issue || "None";
+        issueEl.className = "meta-value" + (a.open_issue ? "" : " muted");
+        document.getElementById("account-sku").textContent = a.last_offer_sku || "—";
+        document.getElementById("account-sku").className =
+          "meta-value" + (a.last_offer_sku ? "" : " muted");
+        let last = a.last_interaction || "—";
+        if (last !== "—" && typeof last === "string" && last.length > 19) {
+          last = last.slice(0, 19).replace("T", " ") + " UTC";
+        }
+        document.getElementById("account-last").textContent = last;
+        document.getElementById("account-last").className =
+          "meta-value" + (a.last_interaction ? "" : " muted");
+        document.getElementById("account-next").textContent =
+          a.next_action || "Share a customer fact worth remembering.";
+      }
+
+      function renderMemory(items, error) {
+        memoryEl.innerHTML = "";
+        if (error) {
+          const err = document.createElement("p");
+          err.className = "mem-desc";
+          err.textContent = error;
+          memoryEl.appendChild(err);
+        }
+        if (!items || !items.length) {
+          const p = document.createElement("p");
+          p.className = "mem-desc";
+          p.textContent = "No Sibyl entities retrieved for this customer yet.";
+          memoryEl.appendChild(p);
+          return;
+        }
+        items.forEach((item) => {
+          const wrap = document.createElement("div");
+          wrap.className = "mem-item " + toneClass(item);
+          const cat = document.createElement("div");
+          cat.className = "mem-cat";
+          cat.textContent = item.category || "";
+          const title = document.createElement("div");
+          title.className = "mem-title";
+          title.textContent = item.title || "";
+          const desc = document.createElement("div");
+          desc.className = "mem-desc";
+          desc.textContent = item.description || "";
+          const impact = document.createElement("div");
+          impact.className = "mem-impact";
+          impact.textContent = item.impact ? "Impact: " + item.impact : "";
+          const src = document.createElement("div");
+          src.className = "mem-src";
+          src.textContent =
+            item.source === "just_stored"
+              ? "Just stored in Sibyl"
+              : item.source === "none"
+                ? ""
+                : "Retrieved from Sibyl";
+          wrap.append(cat, title, desc, impact, src);
+          memoryEl.appendChild(wrap);
+        });
+      }
+
+      function renderReco(data) {
+        recoEl.innerHTML = "";
+        if (!data || !data.offer_sku) {
+          const card = document.createElement("div");
+          card.className = "card quiet";
+          const p = document.createElement("p");
+          p.className = "mem-desc";
+          p.textContent = "Ask for a plan to see the decision.";
+          card.appendChild(p);
+          recoEl.appendChild(card);
+          return;
+        }
+        const card = document.createElement("div");
+        card.className = "reco-card";
+        const kicker = document.createElement("div");
+        kicker.className = "reco-kicker" + (data.has_dispute ? " recovery" : "");
+        kicker.textContent = data.has_dispute
+          ? "Recommended · Recovery policy applied"
+          : "Recommended · Default catalog offer";
+        const name = document.createElement("div");
+        name.className = "offer-name";
+        name.textContent = data.offer_name;
+        const price = document.createElement("div");
+        price.className = "offer-price";
+        price.textContent = data.offer_price;
+        const sku = document.createElement("div");
+        sku.className = "offer-sku";
+        sku.textContent = data.offer_sku;
+
+        const trace = data.decision_trace || {};
+        const traceEl = document.createElement("div");
+        traceEl.className = "trace";
+        const rows = [
+          ["Recommendation", trace.recommendation || (data.offer_name + " at " + data.offer_price + " (" + data.offer_sku + ")")],
+          ["Memory used", trace.memory_used || "—"],
+          ["Reason", trace.reason || "—"],
+          ["Next action", trace.next_action || (data.account && data.account.next_action) || "—", "next"],
+        ];
+        rows.forEach(([label, value, cls]) => {
+          const row = document.createElement("div");
+          row.className = "trace-row" + (cls ? " " + cls : "");
+          const lab = document.createElement("div");
+          lab.className = "trace-label";
+          lab.textContent = label;
+          const val = document.createElement("div");
+          val.className = "trace-value";
+          val.textContent = value;
+          row.append(lab, val);
+          traceEl.appendChild(row);
+        });
+
+        const why = document.createElement("ul");
+        why.className = "why";
+        const label = document.createElement("strong");
+        label.textContent = "Why this recommendation";
+        why.appendChild(label);
+        (data.explanations || [data.why]).forEach((line) => {
+          if (!line) return;
+          const li = document.createElement("li");
+          li.textContent = line;
+          why.appendChild(li);
+        });
+        card.append(kicker, name, price, sku, traceEl, why);
+        recoEl.appendChild(card);
+      }
+
+      function setBadge(returning, fresh) {
+        if (fresh) {
+          badgeEl.textContent = "New session";
+          badgeEl.className = "badge fresh";
+          return;
+        }
+        badgeEl.textContent = returning ? "Returning customer" : "New conversation";
+        badgeEl.className = "badge" + (returning ? " returning" : "");
+      }
+
+      function applyResult(data) {
+        addMsg("agent", data.reply);
+        setBadge(data.returning_customer || data.has_dispute || data.has_preference, false);
+        renderMemory(data.memory_items, data.memory_error);
+        renderReco(data);
+        renderAccount(data.account);
+        rawEl.textContent = data.memory_used || "";
+        bannerEl.className = "session-banner";
+        bannerEl.innerHTML =
+          "<strong>Conversation active.</strong>" +
+          "<span class=\"sub\">Chat is ephemeral. Memory used on the right is from Sibyl.</span>";
+      }
+
+      async function refreshMemory() {
+        const res = await fetch("/memory/" + encodeURIComponent(customerId()));
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "memory refresh failed");
+        setBadge(data.returning_customer, false);
+        renderMemory(data.memory_items, data.memory_error);
+        renderAccount(data.account);
+        return data;
+      }
+
+      document.querySelectorAll(".chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          input.value = btn.getAttribute("data-fill") || "";
+          input.focus();
+        });
+      });
+
+      customerEl.addEventListener("change", async () => {
+        try {
+          await refreshMemory();
+        } catch (err) {
+          memoryEl.textContent = "Could not refresh persistent memory.";
+        }
+      });
+
+      document.getElementById("new-session").addEventListener("click", async () => {
+        clearChat();
+        setBadge(false, true);
+        recoEl.innerHTML = "";
+        const loading = document.createElement("div");
+        loading.className = "card quiet";
+        loading.innerHTML = "<p class=\"mem-desc\">Chat cleared. Loading what Sibyl still remembers…</p>";
+        recoEl.appendChild(loading);
+        bannerEl.className = "session-banner fresh";
+        bannerEl.innerHTML =
+          "<strong>NEW SESSION</strong>" +
+          "<span class=\"sub\">Chat history cleared. Customer identity unchanged. Persistent memory retained.</span>";
+        statusEl.textContent = "";
+        await fetch("/session/reset", { method: "POST" });
+        try {
+          const data = await refreshMemory();
+          setBadge(data.returning_customer, true);
+          recoEl.innerHTML = "";
+          const hint = document.createElement("div");
+          hint.className = "card quiet";
+          const p = document.createElement("p");
+          p.className = "mem-desc";
+          p.textContent = data.returning_customer
+            ? "Sibyl still has this customer. Ask what plan they should buy."
+            : "No persistent memory yet. This would be a generic recommendation.";
+          hint.appendChild(p);
+          recoEl.appendChild(hint);
+        } catch (err) {
+          memoryEl.textContent = "Could not refresh persistent memory.";
+        }
+      });
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const message = input.value.trim();
+        if (!message) return;
+        const customer_id = customerId();
+        addMsg("user", message);
+        input.value = "";
+        sendBtn.disabled = true;
+        statusEl.textContent = "Retrieving customer memory…";
+        try {
+          const res = await fetch("/chat/stream", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ customer_id, message }),
+          });
+          if (!res.ok || !res.body) {
+            const fallback = await fetch("/chat", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ customer_id, message }),
+            });
+            const data = await fallback.json();
+            if (!fallback.ok) {
+              addMsg("agent", data.detail || "Request failed", "error");
+              return;
+            }
+            applyResult(data);
+            return;
+          }
+          const reader = res.body.getReader();
+          const decoder = new TextDecoder();
+          let buf = "";
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            const lines = buf.split("\n");
+            buf = lines.pop() || "";
+            for (const line of lines) {
+              if (!line.trim()) continue;
+              const ev = JSON.parse(line);
+              if (ev.stage === "error") {
+                addMsg("agent", ev.label || "Request failed", "error");
+              } else if (ev.stage === "done") {
+                applyResult(ev.result);
+              } else if (ev.label) {
+                statusEl.textContent = ev.label;
+              }
+            }
+          }
+        } catch (err) {
+          addMsg("agent", "Recall could not reach the server.", "error");
+        } finally {
+          statusEl.textContent = "";
+          sendBtn.disabled = false;
+        }
+      });
+
+      refreshMemory().catch(() => {});
+    </script>
+  </body>
+</html>
