@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import gc
 import os
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -23,6 +25,55 @@ SESSION_A = (
 )
 SESSION_B = "What plan should we buy?"
 RESOLVE = "The dispute is resolved."
+
+
+def _sibyl_db_siblings(db: Path) -> list[Path]:
+    """SQLite main file plus WAL/SHM sidecars if present."""
+    return [db, Path(str(db) + "-wal"), Path(str(db) + "-shm")]
+
+
+def _force_close_sibyl_handles(db: Path) -> None:
+    """Drop MemoryClient SQLite locks before unlinking (Windows)."""
+    try:
+        mem = CustomerMemory(str(db))
+        try:
+            mem._client.storage.close()
+        except Exception:
+            pass
+        del mem
+    except Exception:
+        pass
+    gc.collect()
+
+
+def _unlink_sibyl_db(db: Path, *, attempts: int = 10) -> None:
+    """Delete the real Sibyl DB files with short retries for Windows locks."""
+    _force_close_sibyl_handles(db)
+    last_err: OSError | None = None
+    for _ in range(attempts):
+        last_err = None
+        pending = [p for p in _sibyl_db_siblings(db) if p.exists()]
+        if not pending:
+            return
+        for path in pending:
+            try:
+                path.unlink()
+            except OSError as exc:
+                last_err = exc
+        gc.collect()
+        time.sleep(0.05)
+    pending = [p for p in _sibyl_db_siblings(db) if p.exists()]
+    if pending:
+        # Last resort: rename away so the old path cannot be reopened with prior state.
+        for path in pending:
+            tomb = path.with_name(path.name + ".deleted")
+            try:
+                path.replace(tomb)
+            except OSError as exc:
+                last_err = exc
+        still = [p for p in _sibyl_db_siblings(db) if p.exists()]
+        if still:
+            raise AssertionError(f"Could not remove Sibyl DB files {still}: {last_err}")
 
 
 def test_extractors():
@@ -178,3 +229,66 @@ def test_without_memory_default_offer(tmp_path: Path):
     assert "dispute" not in data["reply"].lower() or "no customer history" in data["reply"].lower()
     assert data["has_dispute"] is False
     assert data["has_preference"] is False
+
+
+def test_deleting_sibyl_db_drops_recovery_path(tmp_path: Path):
+    """Persist → cross-session recovery → delete real Sibyl DB → Growth again."""
+    db = tmp_path / "memory.db"
+    os.environ["SIBYL_MEMORY_DB_PATH"] = str(db)
+    client = TestClient(app)
+
+    # Session A: dispute + Slack → recovery, and facts land in Sibyl.
+    first = client.post("/chat", json={"customer_id": "acme", "message": SESSION_A})
+    assert first.status_code == 200
+    assert first.json()["offer_sku"] == "recovery-starter-199"
+
+    stored = CustomerMemory(str(db))
+    dispute = stored.get_dispute("acme")
+    pref = stored.get_preference("acme")
+    assert dispute is not None and dispute.get("status") == "open"
+    assert pref is not None and pref.get("channel") == "slack"
+    try:
+        stored._client.storage.close()
+    except Exception:
+        pass
+    del stored
+    gc.collect()
+
+    reset = client.post("/session/reset")
+    assert reset.status_code == 200
+
+    # Session B: empty chat, same customer — recovery only if Sibyl still has the dispute.
+    second = client.post("/chat", json={"customer_id": "acme", "message": SESSION_B})
+    assert second.status_code == 200
+    body = second.json()
+    assert body["offer_sku"] == "recovery-starter-199"
+    assert body["has_dispute"] is True
+    used = body["memory_used"].lower()
+    assert "billing" in used
+    assert "preference entity" in used
+    assert "slack" in used
+    assert any(
+        item.get("source") == "sibyl" for item in body.get("memory_items") or []
+    )
+
+    # Delete the actual persistent Sibyl files used by this test (not a monkeypatch).
+    _unlink_sibyl_db(db)
+    assert not db.exists()
+    assert not Path(str(db) + "-wal").exists()
+    assert not Path(str(db) + "-shm").exists()
+
+    # Point at a brand-new empty path so Session B after wipe cannot reopen old state,
+    # even if a renamed tombstone still exists on disk.
+    empty = tmp_path / "after-delete.db"
+    os.environ["SIBYL_MEMORY_DB_PATH"] = str(empty)
+    client = TestClient(app)
+
+    reset2 = client.post("/session/reset")
+    assert reset2.status_code == 200
+
+    third = client.post("/chat", json={"customer_id": "acme", "message": SESSION_B})
+    assert third.status_code == 200
+    after = third.json()
+    assert after["offer_sku"] == "growth-499"
+    assert after["has_dispute"] is False
+    assert after["has_preference"] is False

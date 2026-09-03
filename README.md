@@ -12,16 +12,18 @@ Recall is a browser demo backed by FastAPI and a `SalesAgent` that treats **Siby
 
 ## The Core Innovation
 
+**Judge-friendly flow:** Sibyl Memory → retrieved customer state → `choose_offer` → recommendation changes
+
 **PERSIST → RECALL → REASON → DECIDE → UPDATE → REUSE**
 
 | Stage | What happens |
 | --- | --- |
-| **PERSIST** | Session A writes entities and events through Sibyl (`set_entity`, `set_state`, `write_event`). |
-| **RECALL** | A later session retrieves them (`get_entity`, `get_state`, `read_events`, `search_entities`) for that customer tenant. |
+| **PERSIST** | `CustomerMemory.persist_turn` in `app/memory.py` writes entities and events through Sibyl (`set_entity`, `set_state`, `write_event`). |
+| **RECALL** | `CustomerMemory.retrieve` in `app/memory.py` loads them (`get_entity`, `get_state`, `read_events`, `search_entities`) for that customer tenant. |
 | **REASON** | The agent surfaces memory items, account context, and a `decision_trace` from Sibyl-backed facts (`app/present.py`). |
-| **DECIDE** | `choose_offer` in `app/catalog.py` selects Growth (`growth-499`) or recovery Starter (`recovery-starter-199`). |
+| **DECIDE** | `choose_offer` in `app/catalog.py`: open dispute → `recovery-starter-199`; resolved (or absent) → `growth-499`. |
 | **UPDATE** | Resolving a dispute (or changing preference) is written back to Sibyl and changes deal stage. |
-| **REUSE** | Fresh sessions reuse the updated state — the recommendation path can change because memory changed. |
+| **REUSE** | `POST /session/reset` clears chat only; Sibyl is untouched. Fresh sessions reuse persistent state — the recommendation path can change because memory changed. |
 
 Memory is **load-bearing**: if Sibyl has no open dispute, Growth is the default; if an open billing dispute is on file, recovery is forced in code. Slack preference shapes onboarding copy, not the SKU. Optional OpenAI may word the reply; it cannot pick a different SKU.
 
@@ -45,7 +47,7 @@ Customer field: `acme`. Goal: show that **memory changes the decision**.
 1. **Session A — open billing dispute + Slack preference.** Chip **Demo: Session A** (or type):  
    `We were billed twice last month and opened a dispute. We only use Slack, never email.`
 2. **Persist via Sibyl.** The turn writes dispute (`status: open`), preference (`channel: slack`), customer profile, deal state (`stage: recovery`), and a journal event.
-3. **New session.** Click **New session** — chat cleared, customer id kept.
+3. **New session.** Click **New session** (`POST /session/reset`) — chat cleared only; Sibyl untouched; customer id kept.
 4. **Persistent memory remains.** Account / Memory panels still show Sibyl facts (open dispute, Slack preference) as retrieved, not inventing from chat.
 5. **Ask for a plan.** Chip **Ask for a plan** (or: `What plan should we buy?`) → SKU `recovery-starter-199`. `decision_trace` cites the open dispute; Slack adjusts onboarding. Memory changed the decision.
 6. **Resolve → persist.** Send: `The dispute is resolved.` Sibyl updates dispute to `status: resolved`; deal stage returns toward Growth.
@@ -121,11 +123,10 @@ What the suite covers (and does not invent):
 - Session A persist → `/session/reset` → retrieve → `recovery-starter-199` (`test_fresh_session_uses_sibyl_dispute_and_preference`)
 - Resolve dispute → Growth; fresh session keeps resolved state → `growth-499` (`test_resolved_dispute_drives_growth`, `test_fresh_session_retains_resolved_state`)
 - Empty Sibyl DB / no prior memory → default Growth (`test_without_memory_default_offer`)
+- **Load-bearing wipe:** `tests/test_load_bearing.py` :: `test_deleting_sibyl_db_drops_recovery_path` — deletes the real Sibyl DB; recovery disappears → Growth
 - Preference evolution, `decision_trace` fields, streaming stages, retrieve-error fallback
 
-There is **no** test that deletes or wipes an existing Sibyl DB mid-run. Load-bearing behavior is shown via empty-DB default offer and cross-session retrieve, not a wipe step.
-
-Last local run: **16 passed**.
+Last local run: **17 passed**, 0 failed.
 
 ## Security
 
